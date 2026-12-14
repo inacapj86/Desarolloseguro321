@@ -41,7 +41,16 @@ CSRF_TRUSTED_ORIGINS = env.list(
     "CSRF_TRUSTED_ORIGINS",
     default=[],
 )
-# PythonAnywhere entrega HTTPS mediante su proxy inverso.
+# Render define RENDER_EXTERNAL_HOSTNAME automáticamente (por ejemplo, mi-app.onrender.com).
+RENDER_EXTERNAL_HOSTNAME = env("RENDER_EXTERNAL_HOSTNAME", default="")
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    CSRF_TRUSTED_ORIGINS.append("https://" + RENDER_EXTERNAL_HOSTNAME)
+
+# Revisión publicada: Render define RENDER_GIT_COMMIT con el SHA desplegado.
+APP_REVISION = env("RENDER_GIT_COMMIT", default=env("APP_REVISION", default="unknown"))
+
+# Render y PythonAnywhere entregan HTTPS mediante su proxy inverso.
 SECURE_PROXY_SSL_HEADER = (
     "HTTP_X_FORWARDED_PROTO",
     "https",
@@ -59,6 +68,8 @@ CSRF_COOKIE_SECURE = env.bool(
     "CSRF_COOKIE_SECURE",
     default=True,
 )
+# La comprobación de salud no se redirige a HTTPS: la consultan servicios internos.
+SECURE_REDIRECT_EXEMPT = [r"^healthz/$"]
 # HSTS: inicialmente 1 hora para comprobar que todo funcione.
 SECURE_HSTS_SECONDS = env.int(
     "SECURE_HSTS_SECONDS",
@@ -78,6 +89,9 @@ DEFAUL_APPS = [
 ]
 
 TERCEROS_APP = [  
+    "rest_framework",
+    "rest_framework.authtoken",
+    "corsheaders",
     "tailwind",
     "theme",
     "crispy_forms",
@@ -93,6 +107,7 @@ CRISPY_TEMPLATE_PACK = "tailwind"
 TAILWIND_APP_NAME = "theme"
 
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.middleware.csp.ContentSecurityPolicyMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -126,13 +141,19 @@ WSGI_APPLICATION = 'crud_django.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        # En Docker apunta a un volumen (/data); en local usa db.sqlite3.
-        'NAME': env("DATABASE_PATH", default=str(BASE_DIR / "db.sqlite3")),
+# DATABASE_URL (por ejemplo, la cadena de Neon) se carga solo desde el entorno.
+# Sin ella se usa SQLite: en Docker apunta a un volumen (/data) y en local a db.sqlite3.
+if env("DATABASE_URL", default=""):
+    DATABASES = {"default": env.db("DATABASE_URL")}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": env("DATABASE_PATH", default=str(BASE_DIR / "db.sqlite3")),
+        }
     }
-}
+# Reutiliza conexiones (60 s en Render); 0 en local.
+DATABASES["default"]["CONN_MAX_AGE"] = env.int("CONN_MAX_AGE", default=0)
 
 
 # Password validation
@@ -198,6 +219,27 @@ CSRF_COOKIE_HTTPONLY = True
 # "Access-Control-Allow-Origin: *". Se desactiva porque nadie mas necesita el CSS.
 WHITENOISE_ALLOW_ALL_ORIGINS = False
 
+# --- API REST y CORS (Evaluación 4) ---
+# Autenticación por token en la cabecera Authorization: no usa cookies, por lo que
+# CORS no necesita credenciales y la API no depende del token CSRF del sitio.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.TokenAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_THROTTLE_RATES": {"login": "10/min"},
+}
+
+# CORS: solo se autorizan los orígenes de la variable CORS_ALLOWED_ORIGINS
+# (por ejemplo, http://localhost:5500), y solo para las rutas de la API.
+CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOW_CREDENTIALS = False
+CORS_URLS_REGEX = r"^/api/.*$"
+CORS_ALLOW_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+CORS_ALLOW_HEADERS = ["authorization", "content-type"]
+CORS_PREFLIGHT_MAX_AGE = 600
+
 # Archivos estaticos en el contenedor: con DEBUG=False Django no los sirve,
 # asi que el perfil de laboratorio activa WhiteNoise (USAR_WHITENOISE=True).
 USAR_WHITENOISE = env.bool("USAR_WHITENOISE", default=False)
@@ -205,15 +247,25 @@ if USAR_WHITENOISE:
     MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
     STORAGES = {
         "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+        "staticfiles": {
+            "BACKEND": env(
+                "STATICFILES_BACKEND",
+                default="whitenoise.storage.CompressedStaticFilesStorage",
+            )
+        },
     }
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
+# El proyecto no envía correos. En local se imprimen en consola; en Render se declara el
+# backend SMTP (MAILER_BACKEND) para que `check --deploy` no marque un backend de desarrollo.
 MAILERS = {
     'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        'BACKEND': env(
+            "MAILER_BACKEND",
+            default='django.core.mail.backends.console.EmailBackend',
+        ),
     },
 }
 
