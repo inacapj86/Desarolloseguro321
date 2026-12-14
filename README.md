@@ -39,6 +39,26 @@ python manage.py test -v 2                      # en el equipo
 docker compose exec web python manage.py test   # dentro del contenedor
 ```
 
+## API, cliente web local y despliegue en Render (Evaluación 4)
+
+Documentación de la API: `docs/API.md`. Pruebas y CI: `.github/workflows/ci.yml`.
+
+**Probar la API y el cliente en local (dos orígenes):**
+```
+copy .env.local.example .env             # y pegar una SECRET_KEY propia
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py crear_datos_demo --clave "<clave de prueba>"
+python manage.py runserver 8000                                     # API en http://localhost:8000
+python -m http.server 5500 --bind 127.0.0.1 --directory cliente     # cliente en http://localhost:5500
+```
+Abrir `http://localhost:5500` (origen autorizado). `http://127.0.0.1:5500` es otro origen y CORS debe bloquearlo.
+
+**Pruebas:** `python manage.py test` (usa SQLite; en CI se ejecutan sobre PostgreSQL con `crud_django.ci_settings`).
+
+**Render:** build `bash scripts/build_render.sh`, start `bash scripts/start_render.sh`, health check `/healthz/`.
+Las variables están en `.env.deploy.example`. La base es PostgreSQL en Neon (`DATABASE_URL`).
+
 ## Perfil de laboratorio vs. despliegue real
 El `.env.example` desactiva `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` y HSTS
 porque el laboratorio usa http. Por defecto el proyecto los deja activados; en un despliegue con HTTPS
