@@ -1,0 +1,5 @@
+# Dependencias para Render y para CI: las del proyecto más las de producción.
+-r requirements.txt
+gunicorn>=23.0,<24
+whitenoise>=6.9,<7
+psycopg[binary]==3.3.10
