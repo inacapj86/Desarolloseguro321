@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cliente local de la API de productos</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Cliente local de la API de productos</h1>
+    <p class="nota">Origen de esta página: <strong id="origen-cliente"></strong></p>
+  </header>
+
+  <main>
+    <section class="tarjeta">
+      <h2>1. Conexión con la API</h2>
+      <form id="form-api" class="fila">
+        <label>URL base de la API
+          <input id="api-url" type="url" required placeholder="http://localhost:8000">
+        </label>
+        <button type="submit">Guardar</button>
+      </form>
+    </section>
+
+    <section class="tarjeta" id="bloque-login">
+      <h2>2. Iniciar sesión</h2>
+      <form id="form-login" class="fila">
+        <label>Usuario <input id="usuario" autocomplete="username" required></label>
+        <label>Contraseña <input id="clave" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Entrar</button>
+      </form>
+      <p id="sesion" class="nota">Sin sesión.</p>
+      <button id="btn-salir" type="button" hidden>Cerrar sesión</button>
+    </section>
+
+    <section class="tarjeta" id="bloque-productos" hidden>
+      <h2>3. Productos</h2>
+      <table>
+        <thead><tr><th>ID</th><th>Nombre</th><th>Precio</th><th>Stock</th><th class="solo-personal">Costo interno</th><th class="solo-personal">Propietario</th><th>Acciones</th></tr></thead>
+        <tbody id="tabla"></tbody>
+      </table>
+
+      <h3 id="titulo-form">Crear producto</h3>
+      <form id="form-producto" class="grilla">
+        <input id="p-id" type="hidden">
+        <label>Nombre <input id="p-nombre" required></label>
+        <label>Descripción <input id="p-descripcion" required></label>
+        <label>Precio <input id="p-precio" required inputmode="decimal"></label>
+        <label>Stock <input id="p-stock" required inputmode="numeric"></label>
+        <label class="solo-personal">Costo interno <input id="p-costo" inputmode="decimal"></label>
+        <div class="fila">
+          <button type="submit" id="btn-guardar">Crear</button>
+          <button type="button" id="btn-cancelar" hidden>Cancelar edición</button>
+        </div>
+      </form>
+      <p class="nota">Para probar una entrada inválida, escriba un precio negativo o un stock mayor que 10000. El servidor debe rechazarla (400).</p>
+
+      <h3>Probar acceso por identificador</h3>
+      <form id="form-id" class="fila">
+        <label>ID de producto <input id="id-buscar" inputmode="numeric" required></label>
+        <button type="submit">Consultar GET /api/productos/&lt;id&gt;/</button>
+      </form>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Registro de peticiones</h2>
+      <p class="nota">Muestra método, URL y estado HTTP de cada petición. El token y la contraseña nunca se muestran.</p>
+      <ol id="registro"></ol>
+      <p id="mensaje" role="status"></p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
