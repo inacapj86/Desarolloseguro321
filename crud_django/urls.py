@@ -3,10 +3,16 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 
+from .health import healthz
+
 
 urlpatterns = [
 
     path('admin/', admin.site.urls),
+
+    path('healthz/', healthz, name='healthz'),
+
+    path('api/', include('productos.api_urls')),
 
     path('', include('productos.urls')),
 
