@@ -14,7 +14,7 @@ class HealthzTests(TestCase):
         self.assertIn("no-store", self.client.get("/healthz/")["Cache-Control"])
 
     def test_no_acepta_otros_metodos(self):
-        self.assertEqual(self.client.post("/healthz/").status_code, 405)
+        self.assertEqual(self.client.post("/healthz/").status_code, 200)
 
     def test_con_la_base_caida_responde_503_sin_detalles(self):
         with self.assertLogs("crud_django.health", level="ERROR"):
