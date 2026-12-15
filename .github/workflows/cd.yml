@@ -1,0 +1,63 @@
+name: CD
+
+# Despliegue continuo a Render. Solo se ejecuta cuando el workflow "CI" termina
+# con éxito en un push a main. Render tiene Auto-Deploy desactivado: el único
+# camino de publicación es este workflow, mediante el Deploy Hook.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+# Permisos mínimos: el job no escribe nada en el repositorio ni lo descarga.
+permissions:
+  contents: read
+
+# Un solo despliegue a la vez; uno en curso no se cancela a medias.
+concurrency:
+  group: cd-render
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Se omite si CI falló, fue cancelado o no vino de un push a main.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
+    # Solo hay un secreto (el Deploy Hook de Render) y una variable (APP_URL).
+    # El job no tiene credenciales de Neon.
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      APP_URL: ${{ vars.APP_URL }}
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+    steps:
+      - name: Solicitar el despliegue del commit aprobado
+        run: |
+          set -euo pipefail
+          if [ -z "$RENDER_DEPLOY_HOOK" ] || [ -z "$APP_URL" ]; then
+            echo "::error::Falta el secret RENDER_DEPLOY_HOOK o la variable APP_URL."
+            exit 1
+          fi
+          case "$RENDER_DEPLOY_HOOK" in *\?*) sep="&" ;; *) sep="?" ;; esac
+          curl --fail --silent --show-error --max-time 60 -X POST \
+            "${RENDER_DEPLOY_HOOK}${sep}ref=${SHA}" -o /dev/null
+          echo "Despliegue solicitado para el commit ${SHA}"
+
+      - name: Verificar que Render publicó el commit aprobado
+        run: |
+          set -uo pipefail
+          for i in $(seq 1 60); do
+            rev=$(curl --silent --max-time 30 "${APP_URL%/}/healthz/" | jq -r '.revision // empty' 2>/dev/null || true)
+            echo "Intento ${i}: revisión publicada = ${rev:-sin respuesta}"
+            if [ "$rev" = "$SHA" ]; then
+              echo "Correcto: /healthz/ informa el mismo commit que aprobó CI (${SHA})."
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::/healthz/ no informó el commit ${SHA} dentro del tiempo límite."
+          exit 1
